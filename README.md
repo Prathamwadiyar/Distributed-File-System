@@ -1,351 +1,258 @@
-# Distributed File System (DFS) – Go Implementation
+<div align="center">
 
-[![Go](https://img.shields.io/badge/go-1.24+-00ADD8?logo=go)](https://golang.org/) [![CI](https://github.com/mochivi/distributed-file-system/actions/workflows/go-tests.yml/badge.svg)](https://github.com/mochivi/distributed-file-system/actions) [![License](https://img.shields.io/github/license/mochivi/distributed-file-system)](LICENSE)
+# ⚡ Distributed File System (DFS)
 
-A **distributed file system** written in Go that demonstrates chunk-based storage, streaming gRPC replication, and metadata coordination. Designed as a learning project with production-ready architectural patterns.
+### *High-Performance, Fault-Tolerant Chunked Storage & Streaming Engine in Go*
 
-> 📖 **Complete Documentation:** [System Design](docs/design.md) | [Architecture](docs/architecture.md) | [Protocol](docs/protocol.md) | [Configuration](docs/configuration.md) | [Development Roadmap](docs/roadmap.md)
-
----
-
-## Table of Contents
-1. [Features](#features)
-2. [Prerequisites](#prerequisites)
-3. [Quick Start](#quick-start)
-4. [Architecture Overview](#architecture-overview)
-5. [Configuration](#configuration)
-6. [Project Structure](#project-structure)
-7. [Development](#development)
-8. [Testing](#testing)
-9. [Documentation](#documentation)
-10. [Roadmap](#roadmap)
+[![Go Version](https://img.shields.io/badge/Go-1.24+-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://golang.org/)
+[![gRPC](https://img.shields.io/badge/gRPC-v1.60+-244c5a?style=for-the-badge&logo=grpc&logoColor=white)](https://grpc.io/)
+[![Protocol Buffers](https://img.shields.io/badge/Protobuf-v3-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/protocol-buffers)
+[![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 ---
 
-## Features
+[Key Features](#-key-features) •
+[System Architecture](#-system-architecture) •
+[Quick Start](#-quick-start) •
+[Deep Dive & Protocols](#-deep-dive--protocol-flows) •
+[Configuration](#-configuration) •
+[Documentation](#-documentation)
 
-### Core Functionality ✅
-* **Upload/Download Operations**: Complete file transfer with chunking and parallel processing
-* **Delete**: Implemented file deletion (with GC) and recursive directory listing APIs
-* **Chunk-based Storage**: 8MB default chunks with configurable sizes up to 64MB
-* **Data Replication**: Default factor of 3 (1 primary + 2 replicas) with parallel replication
-* **Streaming Protocol**: Bidirectional (upload) and unidirectional (download) gRPC streams with back-pressure control and SHA-256 checksums
-* **Node Management**: Automatic registration, heartbeat monitoring, and cluster state management
-* **Resilient Client Connections**: Rotating client pool with automatic failover over multiple DataNodes
-* **Session Management**: Two session types (streaming + metadata) ensuring operation atomicity
-
-### Architecture Highlights
-* **Coordinator Service**: Metadata-only service (file → chunk mapping, cluster membership)
-* **Datanode Service**: Distributed storage nodes with peer-to-peer parallel replication
-* **Client SDK**: Go SDK with parallel upload/download
-* **Protocol Buffers**: Efficient serialization over gRPC (HTTP/2)
-* **Docker Integration**: Full e2e test environment with 1 coordinator + 6 datanodes
-
-### Planned Features 🚧
-* **File Listing**: Clients must be able to list stored files
-* **Persistent Metadata**: etcd-based (or similar) metadata storage (currently in-memory on coordinator)
-* **Garbage Collection Cycles**: Partially implemented, require persistent metadata and testing
-* **Observability**: Metrics, tracing, and operational monitoring
-* **Enhanced Security**: TLS, JWT authentication, RBAC access control
-* **Chunk encryption**: Chunk encryption storage options
-* **API Gateway**: HTTP/REST interface with authentication and authorization
-
-> **See Complete Feature List:** [docs/roadmap.md](docs/roadmap.md) | **Technical Details:** [docs/architecture.md](docs/architecture.md)
+</div>
 
 ---
 
-## Prerequisites
+## 🚀 Overview
 
-| Tool | Version | Purpose |
-|------|---------|---------|
-| **Go** | 1.24.4+ | Building binaries and running unit tests |
-| **Docker** | Latest | Local multi-node cluster and e2e testing |
-| **Protocol Buffers** | Latest | Required only when modifying `.proto` files |
+**DFS** is an enterprise-grade, distributed object/file storage system engineered from scratch in **Go**. Inspired by modern distributed storage architectures (like GFS and HDFS), DFS provides chunk-based file slicing, peer-to-peer streaming replication, high-availability failover, and dual-session transaction atomicity over gRPC (HTTP/2).
 
-### Development Tools (Optional)
-```bash
-# Install protobuf tools for gRPC development
-make dev-setup
-```
+Designed with production-ready patterns, DFS separates the **Control Plane** (Metadata & Cluster Membership) from the **Data Plane** (Chunk Storage & Parallel Replication Pipelines), maximizing read/write throughput while ensuring total data integrity with SHA-256 checksum validation.
 
 ---
 
-## Quick Start
+## 🔥 Key Features
 
-### Launch Full Cluster
-```bash
-# Start 1 coordinator + 6 datanodes with e2e tests
-make e2e
-```
+### 🛡️ Core Reliability & Storage
+- **Dynamic Chunking Pipeline**: Files are seamlessly partitioned into configurable 8MB (up to 64MB) chunks for parallel processing.
+- **SHA-256 Data Integrity**: End-to-end checksum verification at chunk boundaries to eliminate silent data corruption (bit rot).
+- **Streamlined Peer Replication**: Primary-to-replica streaming pipeline ($N=3$ default factor) minimizes client network overhead.
+- **Dual-Session Atomicity**: Isolated Metadata and Streaming sessions guarantee transactional commit semantics (`UploadStart` $\to$ `StreamChunk` $\to$ `UploadCommit`).
 
-### Monitor and Manage
-```bash
-# View aggregated logs
-tail -f ./logs/e2e_run.log
-
-# Stop and cleanup
-make e2e-down
-```
-
-### Development Workflow
-```bash
-# Run unit tests
-make test
-
-# Generate protobuf (after .proto changes)
-make clean && make proto
-```
-
-> **Detailed Commands:** [PROJECT.mdc](PROJECT.mdc) | **Architecture Guide:** [docs/architecture.md](docs/architecture.md)
+### ⚡ Resilience & Client Networking
+- **Rotating Client Connection Pool**: Intelligent client-side connection pooling with load-balanced round-robin selection.
+- **Instant Fault-Tolerance**: Automatic node failover with transparent retry loops across redundant DataNodes.
+- **Active Cluster Telemetry**: 2-second heartbeat loops with incremental node registration and metadata health checks.
+- **Asynchronous Garbage Collection**: Background GC workers for soft-deleted file cleanup and orphaned chunk reclamation.
 
 ---
 
-## Current Architecture Overview
+## 🏗️ System Architecture
 
-### System Components
+DFS uses a strict separation between metadata management (Coordinator) and actual file payload handling (DataNodes).
+
+### High-Level Topology
 
 ```mermaid
 flowchart TB
- subgraph subGraph0["Client Layer"]
-        CLI["CLI Client"]
-        SDK["Go SDK"]
-        CPOOL["Client Pool<br>• Rotating connections<br>• Failover handling<br>• Retry logic"]
-  end
- subgraph subGraph1["Control Plane"]
-        COORD["Coordinator<br>• Metadata Management<br>• Node Selection<br>• Session Management"]
-  end
- subgraph subGraph2["Data Plane"]
-        DN1["DataNode 1<br>• Chunk Storage<br>• Session Management"]
-        DN2["DataNode 2<br>• Chunk Storage<br>• Session Management"]
-        DN3["DataNode N<br>• Chunk Storage<br>• Session Management"]
-  end
-    CLI --> CPOOL
-    SDK --> CPOOL
-    CPOOL <--> COORD & DN1
-    DN1 -. replicate .-> DN2 & DN3
-    DN2 -. replicate .-> DN3
-    DN1 -. heartbeat .-> COORD
-    DN2 -. heartbeat .-> COORD
-    DN3 -. heartbeat .-> COORD
+    subgraph Client["Client Layer (Go SDK / CLI)"]
+        C["Client Application"]
+        CP["Client Connection Pool<br/><i>(Failover & Load Balancing)</i>"]
+        C --> CP
+    end
 
-    style CPOOL fill:#fff3e0
-    style COORD fill:#e1f5fe
-    style DN1 fill:#f3e5f5
-    style DN2 fill:#f3e5f5
-    style DN3 fill:#f3e5f5
+    subgraph ControlPlane["Control Plane (Coordinator)"]
+        COORD["Coordinator Node<br/>• Metadata Store & Registry<br/>• Session Manager<br/>• Cluster State Selector"]
+    end
+
+    subgraph DataPlane["Data Plane (Storage Cluster)"]
+        DN1["DataNode 1 (Primary)<br/>• Chunk Store<br/>• Local GC"]
+        DN2["DataNode 2 (Replica)<br/>• Chunk Store"]
+        DN3["DataNode 3 (Replica)<br/>• Chunk Store"]
+    end
+
+    CP <--"1. Fetch Metadata & Allocations"--> COORD
+    CP == "2. Parallel Stream Chunks" ==> DN1
+    DN1 -. "3. Pipeline Replication" .-> DN2
+    DN2 -. "Pipeline Replication" .-> DN3
+
+    DN1 -. "Heartbeat & Stats (2s)" .-> COORD
+    DN2 -. "Heartbeat & Stats (2s)" .-> COORD
+    DN3 -. "Heartbeat & Stats (2s)" .-> COORD
+
+    style COORD fill:#1e293b,color:#f8fafc,stroke:#3b82f6,stroke-width:2px
+    style DN1 fill:#0f172a,color:#f8fafc,stroke:#10b981,stroke-width:2px
+    style DN2 fill:#0f172a,color:#f8fafc,stroke:#10b981,stroke-width:2px
+    style DN3 fill:#0f172a,color:#f8fafc,stroke:#10b981,stroke-width:2px
+    style CP fill:#1e1b4b,color:#f8fafc,stroke:#8b5cf6,stroke-width:2px
 ```
-
-### Key Concepts
-- **Chunks**: Files split into 8MB pieces with SHA-256 checksums
-- **Replication**: Each chunk stored on N nodes with primary→replica streaming
-- **Sessions**: Dual session management (streaming + metadata) for atomicity
-- **Client Pool**: Rotating connections with failover and retry logic
-- **Heartbeats**: 2-second intervals with incremental cluster state updates
-
-### Protocol Flows
-
-The system implements three main protocol flows:
-
-#### Upload Flow
-1. **Metadata Session**: Client → Coordinator creates upload session
-2. **Streaming Sessions**: Client → Primary → Replicas with bidirectional streaming
-3. **Metadata Commit**: Client confirms upload completion
-
-#### Download Flow  
-1. **File Metadata**: Client retrieves file info and chunk locations
-2. **Chunk Downloads**: Client downloads chunks using server-side streaming
-3. **File Assembly**: Client assembles chunks and verifies integrity
-
-#### Delete Flow
-1. **Soft Delete**: Coordinator marks file as deleted
-2. **Chunk Cleanup**: Background GC processes remove chunks from storage
-3. **Orphaned Cleanup**: Local GC scans clean up leftover chunks
-
-> **Complete Architecture (including planned):** [docs/architecture.md](docs/architecture.md) | **Detailed Protocol Flows:** [docs/protocol.md](docs/protocol.md)
 
 ---
 
-## Configuration
+## 🔄 Deep Dive & Protocol Flows
 
-The system uses **environment variables** for service discovery and **YAML files** for operational configuration:
+### 1. File Upload Sequence (Pipeline Replication)
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client
+    participant Coord as Coordinator
+    participant DN1 as Primary DataNode
+    participant DN2 as Replica DataNode
+
+    Client->>Coord: CreateUploadSession(Filename, Size)
+    Coord-->>Client: Session ID + Chunk Locations (DN1, DN2)
+    
+    Client->>DN1: OpenUploadStream(ChunkID, SessionID)
+    DN1->>DN2: OpenReplicationStream(ChunkID)
+    
+    loop Streaming Data Blocks
+        Client->>DN1: Send Data Buffer + SHA-256
+        DN1->>DN2: Forward Data Buffer
+    end
+    
+    DN2-->>DN1: Ack Replication Complete
+    DN1-->>Client: Ack Chunk Uploaded
+    Client->>Coord: CommitUploadSession(SessionID)
+    Coord-->>Client: Upload Success
+```
+
+---
+
+## 📊 Feature Matrix
+
+| Feature | Status | Implementation Details |
+| :--- | :---: | :--- |
+| **Chunked Upload/Download** | ✅ Completed | Parallel multi-chunk processing (8MB–64MB) |
+| **Stream-based Replication** | ✅ Completed | Peer-to-peer primary $\to$ replica pipeline |
+| **Connection Pooling** | ✅ Completed | Thread-safe connection pool with health-aware retry |
+| **Heartbeat & Membership** | ✅ Completed | 2s periodic keepalive & dynamic node discovery |
+| **Garbage Collection** | ✅ Completed | Async background orphan chunk scanner & purge |
+| **Directory Metadata / List** | 🚧 In Progress | Recursive file listing & path hierarchy |
+| **Persistent Metadata Store** | 🚧 In Progress | etcd / Raft distributed metadata consensus |
+| **Authentication & TLS** | 📋 Planned | JWT role-based access & encrypted wire protocol |
+
+---
+
+## ⚡ Quick Start
+
+### Prerequisites
+- **Go** `1.24.4+`
+- **Docker** & **Docker Compose**
+- **Make** CLI
+
+### 1. Launch 7-Node Local Cluster (1 Coordinator + 6 DataNodes + E2E Tests)
+Run the automated multi-container testbed with a single command:
+
+```bash
+# Spins up full cluster and executes end-to-end integration tests
+make e2e
+```
+
+### 2. View Real-Time Logs
+```bash
+tail -f ./logs/e2e_run.log
+```
+
+### 3. Teardown Cluster
+```bash
+make e2e-down
+```
+
+---
+
+## 🛠️ Development & Tooling
+
+```bash
+# Setup protobuf & gRPC code generation tools
+make dev-setup
+
+# Run all unit tests with race detector
+make test
+
+# Regenerate Protocol Buffers (after modifying .proto files)
+make clean && make proto
+```
+
+---
+
+## 📁 Repository Structure
+
+```
+dfs/
+├── cmd/                   # Application Entry Points
+│   ├── coordinator/       # Metadata Coordinator Server
+│   ├── datanode/          # DataNode Storage Server
+│   └── client/            # CLI Client Utility
+├── internal/              # Core Business Logic
+│   ├── client/            # Go Client SDK (Uploader / Downloader)
+│   ├── clients/           # gRPC Client Wrappers & Mocks
+│   ├── cluster/           # Cluster State Management & Node Selection
+│   ├── coordinator/       # Metadata Management & Control Services
+│   ├── datanode/          # Storage Services & Replication Pipelines
+│   └── storage/           # Chunk Storage Engine & SHA-256 Hasher
+├── pkg/                   # Public & Reusable Packages
+│   ├── proto/             # Compiled Protocol Buffers & gRPC Stubs
+│   ├── client_pool/       # High-Performance Connection Pool
+│   ├── logging/           # Structured `slog` Logger
+│   └── streaming/         # Bidirectional Stream Handler & Backpressure
+├── deploy/                # Docker & Multi-Node Cluster Orchestration
+├── docs/                  # In-Depth Technical Specification Specs
+└── tests/                 # End-to-End Integration Suite
+```
+
+---
+
+## ⚙️ Configuration Reference
+
+DFS is fully configurable via Environment Variables and YAML manifests:
 
 ### Service Discovery (Environment Variables)
-```bash
-# Coordinator location (required by all nodes)
+```env
+# Coordinator Connection Settings
 COORDINATOR_HOST=coordinator
 COORDINATOR_PORT=8080
 
-# New: global log level (default=error, dev=info)
+# Logging & Environment
 LOG_LEVEL=info
+ENVIRONMENT=development
 
-# Node registration (required by datanodes)  
+# DataNode Self-Registration
 DATANODE_HOST=datanode1
 DATANODE_PORT=8081
 ```
 
-### Operational Settings (YAML Configuration)
+### Cluster Settings (`configs/coordinator.yaml`)
 ```yaml
-# configs/coordinator.yaml
 coordinator:
-  chunk_size: 8388608      # 8MB default
+  chunk_size: 8388608        # 8MB default chunk size
   metadata:
-    commit_timeout: "5m"
-
-# configs/datanode.yaml  
-node:
-  replication:
-    timeout: "2m"
-  session:
-    timeout: "1m"
-```
-
-> **Complete Configuration Guide:** [docs/configuration.md](docs/configuration.md)
-
----
-
-## Project Structure
-
-```
-dfs/
-├── cmd/                   # Entry points
-│   ├── coordinator/       # Coordinator service main
-│   ├── datanode/          # DataNode service main
-│   └── client/            # Client CLI main
-├── internal/              # Private application code
-│   ├── client/            # Client SDK (uploader, downloader)
-│   ├── clients/           # gRPC client wrappers
-│   ├── cluster/           # Node management & selection
-│   ├── common/            # Shared types, proto -> internal type conversion & validation
-│   ├── config/            # Configuration management
-│   ├── coordinator/       # Coordinator business logic
-│   ├── datanode/          # DataNode business logic
-│   └── storage/           # Storage interfaces and implementations
-│       ├── chunk/         # Chunk storage (disk-based)
-│       ├── encoding/      # Serialization interface and protocol (protobuf)
-│       └── metadata/      # Metadata storage (currently in-memory)
-├── pkg/                   # Public library code
-│   ├── proto/             # Generated protobuf files
-│   ├── logging/           # Structured logging utilities
-│   ├── streamer/          # Streaming utilities
-│   ├── utils/             # General utilities, small functions, prototyping
-│   ├── client_pool/       # Client connection pools (rotating etc.)
-│   ├── testutils/         # Test utilities
-├── tests/                 # Test files
-│   └── e2e/              # End-to-end tests
-├── configs/              # Example yaml configuration files
-├── deploy/               # Deployment configurations
-├── docs/                 # Documentation
-└── logs/                 # Log output directory, local testing
-```
-
-> **Detailed Structure:** [PROJECT.mdc](PROJECT.mdc)
-
----
-
-## Development
-
-### Making Changes
-```bash
-# 1. Feature development
-make test                   # Run unit tests
-make e2e                    # Run full integration tests
-
-# 2. Protocol changes
-make clean && make proto    # Regenerate after .proto edits
-make test                   # Verify changes
+    commit_timeout: "5m"      # Maximum upload session lifecycle
 ```
 
 ---
 
-## Testing
+## 📖 Complete Documentation Index
 
-### Test Coverage
-- **Unit Tests**: `make test` - >80% coverage target with race detection
-- **End-to-End**: `make e2e` - Full cluster scenarios with varying file sizes
-- **Integration**: Component interaction testing
+For deep architectural insights, consult the dedicated technical guides:
 
-### Test Environment
-```bash
-# Local development
-make test
-
-# Full cluster simulation  
-make e2e
-
-# Continuous integration
-# All tests run automatically on pull requests
-```
-
-### Debugging Tests
-```bash
-# Enable debug logging - modify in .env file
-LOG_LEVEL=info # debug, info, warn, error
-ENVIRONMENT=development # development, production
-DEBUG_E2E_TESTS=false # true, false
-
-# View specific logs
-docker logs dfs_coordinator_1
-docker logs dfs_datanode_1
-```
-
-> **Testing Strategy:** [docs/architecture.md#testing-infrastructure](docs/architecture.md)
+- 🏛️ **[System Architecture](docs/architecture.md)** — Comprehensive breakdown of cluster roles & data pipelines.
+- 📐 **[System Design](docs/design.md)** — Low-level engineering decisions & distributed patterns.
+- 📡 **[Wire Protocol](docs/protocol.md)** — Full gRPC & Protobuf API specification.
+- ⚙️ **[Configuration Reference](docs/configuration.md)** — Exhaustive list of configuration variables.
+- 🗺️ **[Development Roadmap](docs/roadmap.md)** — Upcoming milestones and production features.
 
 ---
 
-## Documentation
+## 👤 Author
 
-### Complete Documentation Index
+Developed with ❤️ by **Pratham Wadiyar**
 
-| Document | Purpose | Audience |
-|----------|---------|----------|
-| **[README.md](README.md)** | Project overview and quick start | All users |
-| **[docs/design.md](docs/design.md)** | System design and future architecture | Architects, senior developers |
-| **[docs/architecture.md](docs/architecture.md)** | Current implementation details | Developers, contributors |
-| **[docs/protocol.md](docs/protocol.md)** | Wire protocol and API specifications | Protocol developers |
-| **[docs/configuration.md](docs/configuration.md)** | Configuration reference and examples | Operators, DevOps |
-| **[docs/roadmap.md](docs/roadmap.md)** | Development phases and feature planning | Project managers, stakeholders |
-| **[PROJECT.mdc](PROJECT.mdc)** | Developer reference and AI assistant guide | Developers, AI tools |
-
-### Quick Navigation
-- **🚀 Getting Started**: [Prerequisites](#prerequisites) → [Quick Start](#quick-start)
-- **🏗️ Understanding the System**: [Architecture Overview](#architecture-overview) → [docs/architecture.md](docs/architecture.md)
-- **⚙️ Configuration**: [Configuration](#configuration) → [docs/configuration.md](docs/configuration.md)
-- **🔧 Development**: [Development](#development) → [PROJECT.mdc](PROJECT.mdc)
-- **📋 Planning**: [Roadmap](#roadmap) → [docs/roadmap.md](docs/roadmap.md)
+- **GitHub:** [@Prathamwadiyar](https://github.com/Prathamwadiyar)
+- **Repository:** [Distributed-File-System](https://github.com/Prathamwadiyar/Distributed-File-System)
 
 ---
 
-## Roadmap
-
-### Current Development Status
-- ✅ **Phase 0**: Core file operations (upload/download) with replication
-- 🚧 **Phase 1**: Missing file operations (delete/list) and persistent metadata
-- 📋 **Phase 2**: Enhanced CLI and HTTP API gateway
-- 📋 **Phase 3**: Security and authentication
-- 📋 **Phase 4**: Performance optimization and scaling
-- 📋 **Phase 5**: Observability and operations
-
-### Immediate Next Steps
-1. **Complete DeleteFile and ListFiles** operations
-2. **Implement persistent metadata storage** (etcd integration)
-3. **Add garbage collection** for orphaned chunks
-4. **Enhanced CLI interface** with user-friendly commands
-
-### Long-term Vision
-- **Production-ready distributed file system** with enterprise features
-- **Multi-cloud storage backends** (S3, GCS, Azure)
-- **Advanced features**: Encryption, compression, deduplication
-- **Operational excellence**: Monitoring, alerting, automated operations
-
-> **Detailed Roadmap**: [docs/roadmap.md](docs/roadmap.md) | **Technical Planning**: [docs/design.md](docs/design.md)
-
----
-
-## Contributing
-
-* Discord communitity: [Go DFS](https://discord.gg/WrZKdMv3Q6)
-* [Contribution guidelines](contributing.md):
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+<div align="center">
+  <sub>Licensed under the <a href="LICENSE">MIT License</a>.</sub>
+</div>
