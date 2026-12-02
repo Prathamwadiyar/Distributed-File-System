@@ -10,10 +10,6 @@ patches and documentation improvements.
 2. Install prerequisites (`go 1.24`, `docker`, `protoc`).
 3. Browse the issues, all issues should be well described and have tags.
 
----
-
-### Discord Channel
-I am happy to provide guidance, answer questions and help everyone willing to contribute. For that, join the [Discord Channel](https://discord.gg/WrZKdMv3Q6).
 
 ---
 
